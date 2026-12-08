@@ -275,32 +275,37 @@ repl:
 
 func autocomplete(conn net.Conn, bio *bufio.Reader) func(line string, pos int, key rune) (newLine string, newPos int, ok bool) {
 	var (
-		suggestionIndex int
-		suggestionPos   int = -1
+		suggestionIndex   int
+		suggestionInput   string
+		suggestionSuffix  string
+		suggestionStarted bool
 	)
 	return func(line string, pos int, key rune) (string, int, bool) {
 		switch key {
 		case '\t':
 		default:
 			suggestionIndex = 0
-			suggestionPos = -1
+			suggestionInput = ""
+			suggestionSuffix = ""
+			suggestionStarted = false
 
 			// Only handle tab completion.
 			return line, pos, false
 		}
 
-		// If we have not queried the server yet, or the line has changed, we need to
-		// query the server for suggestions.
-		if suggestionPos == -1 {
-			suggestionPos = pos
+		// Keep the original input and suffix while cycling. A completion may be
+		// longer or shorter than the text the user typed, so slicing the updated
+		// line at the original cursor position can duplicate part of a suggestion.
+		if !suggestionStarted {
+			if pos > len(line) {
+				pos = len(line)
+			}
+			suggestionInput = line[:pos]
+			suggestionSuffix = line[pos:]
+			suggestionStarted = true
 		}
 
-		if suggestionPos > len(line) {
-			suggestionPos = len(line)
-		}
-
-		suffix := line[suggestionPos:]
-		prefix, cmd, args, err := script.SplitCompletionInput(line[:suggestionPos])
+		prefix, cmd, args, err := script.SplitCompletionInput(suggestionInput)
 		if err != nil {
 			return "", 0, false
 		}
@@ -370,6 +375,6 @@ func autocomplete(conn net.Conn, bio *bufio.Reader) func(line string, pos int, k
 
 		currentSuggestion := suggestions[suggestionIndex]
 		suggestionIndex++
-		return currentSuggestion + suffix, len(currentSuggestion), true
+		return currentSuggestion + suggestionSuffix, len(currentSuggestion), true
 	}
 }
