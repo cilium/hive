@@ -8,6 +8,7 @@ import (
 	"bytes"
 	"context"
 	"flag"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -197,4 +198,43 @@ func TestShellAutocompleteStatements(t *testing.T) {
 	require.Equal(t, "foreach", got)
 	var output bytes.Buffer
 	require.NoError(t, ShellExchange(Config{sock}, &output, "echo ok"))
+}
+
+func TestShellAutocompleteCyclesDifferentLengthsWithSuffix(t *testing.T) {
+	clientConn, serverConn := net.Pipe()
+	defer clientConn.Close()
+	defer serverConn.Close()
+	queries := make(chan string, 5)
+	go func() {
+		reader := bufio.NewReader(serverConn)
+		for range 5 {
+			query, err := reader.ReadString('\n')
+			if err != nil {
+				return
+			}
+			queries <- strings.TrimSpace(query)
+			if _, err := io.WriteString(serverConn, "[stdout]\nhelp\nhive\nhive/start\nhive/stop\n"+endMarker+"\n"); err != nil {
+				return
+			}
+		}
+	}()
+
+	complete := autocomplete(clientConn, bufio.NewReader(clientConn))
+	line, pos := "h suffix", 1
+	for _, want := range []string{
+		"help suffix",
+		"hive suffix",
+		"hive/start suffix",
+		"hive/stop suffix",
+		"help suffix",
+	} {
+		var ok bool
+		line, pos, ok = complete(line, pos, '\t')
+		require.True(t, ok)
+		require.Equal(t, want, line)
+		require.Equal(t, len(strings.TrimSuffix(want, " suffix")), pos)
+	}
+	for range 5 {
+		require.Equal(t, "help -a 'h'", <-queries)
+	}
 }
