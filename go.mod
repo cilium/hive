@@ -13,10 +13,10 @@ require (
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/dig v1.19.0
 	go.uber.org/goleak v1.3.0
-	golang.org/x/exp v0.0.0-20261124000051-d6646c509b6d
-	golang.org/x/sys v0.50.0
-	golang.org/x/term v0.48.0
-	golang.org/x/tools v0.53.0
+	golang.org/x/exp v0.0.0-20261206190424-7640f1e0f9bf
+	golang.org/x/sys v0.51.0
+	golang.org/x/term v0.49.0
+	golang.org/x/tools v0.54.0
 )
 
 require (
