@@ -1,0 +1,199 @@
+# Tests for the 'jq' and 'yq' commands
+
+# Filter output can be compared through the stdout buffer.
+jq '.name' input.json
+cmp stdout name.json
+yq '.metadata.labels' input.yaml
+cmp stdout labels.yaml
+
+# Chain yq calls through the stdout buffer.
+yq '.metadata' input.yaml
+yq '.labels'
+yq -r '.app'
+stdout -q '^hive$'
+
+# Set the input format explicitly to convert in either direction.
+jq -f yaml '.metadata.labels' input.yaml
+cmp stdout labels.json
+yq --input-format=json '.'
+cmp stdout labels.yaml
+echo '{"values":[443,1.25,9007199254740993,"22"]}'
+yq -f json '.'
+cmp stdout values.yaml
+jq --input-format=yaml '.values[2]'
+stdout -q '^9007199254740993$'
+yq '9223372036854775808 + 1' input.yaml
+stdout -q '^9223372036854775809$'
+
+# Selecting JSON does not fall back to YAML.
+! jq '.' input.yaml
+! yq -f json '.' input.yaml
+! jq --input-format=toml '.' input.json
+
+# Read the previous command's stdout and assert on the filtered output.
+cat input.json
+jq '.name == "hive"' stdout
+stdout -q '^true$'
+cat input.json
+jq '.enabled' stdout
+stdout -q '^false$'
+cat documents.yaml
+yq -s '[.[].name]'
+cmp stdout names.yaml
+cat input.json
+jq -o name-out.json '.name' stdout
+cmp name-out.json name.json
+
+# With -e, the last result determines status. Results still go to the
+# selected destination even when the status indicates failure.
+cat input.json
+jq -e 'any(.items[]; .name == "alpha")'
+stdout -q '^true$'
+cat input.json
+! jq --exit-status 'any(.items[]; .name == "missing")' stdout
+stdout -q '^false$'
+! jq -e '.missing' input.json
+stdout -q '^null$'
+! jq -e 'empty' input.json
+empty stdout
+jq -e 'false, 0' input.json
+! jq -e 'true, false' input.json
+! jq -e -o false.json '.enabled' input.json
+grep '^false$' false.json
+cat input.yaml
+yq --exit-status '.metadata.labels' stdout
+cmp stdout labels.yaml
+! yq -e '.name == "alpha"' documents.yaml
+cmp stdout document_status.yaml
+
+# A filter can fail an assertion explicitly.
+cat input.json
+jq 'if .name == "hive" then empty else error("wrong name") end' stdout
+cat input.json
+! jq 'if .enabled then empty else error("expected enabled") end' stdout
+cat input.yaml
+! yq 'if .metadata.name == "other" then empty else error("wrong name") end' stdout
+
+# The stdout buffer cannot be edited in place. Use ./stdout for a file
+# whose name is stdout.
+cp input.json stdout
+cat input.json
+! jq -i '.name = "other"' stdout
+cmp stdout input.json
+cat input.yaml
+! yq -i '.metadata.name = "other"'
+jq '.name' ./stdout
+cmp stdout name.json
+
+# Raw strings omit JSON/YAML quoting.
+jq -r '.name' input.json
+cmp stdout name.raw
+yq -r '.metadata.name' input.yaml
+cmp stdout name.raw
+yq -r '.name' documents.yaml
+cmp stdout document_names.raw
+
+# Raw output keeps each YAML document separate, including beside raw strings.
+yq -r '.' documents.yaml
+cmp stdout documents.yaml
+yq -r '.metadata.name, .metadata.labels, .metadata.name' input.yaml
+cmp stdout mixed.raw
+
+# Write output to another file or update the input in place.
+jq -o count.json '.items | length' input.json
+cmp count.json count.json.golden
+jq -i '.enabled = true' mutable.json
+cmp mutable.json mutable.json.golden
+yq -o labels-out.yaml '.metadata.labels' input.yaml
+cmp labels-out.yaml labels.yaml
+yq -i '.metadata.labels.app = "updated"' mutable.yaml
+cmp mutable.yaml mutable.yaml.golden
+
+# Slurp combines top-level JSON values and YAML documents into an array.
+jq -s '[.[] | .name]' stream.jsonl
+cmp stdout names.json
+yq -s '[.[] | .name]' documents.yaml
+cmp stdout names.yaml
+yq -f json -s '[.[].name]' stream.jsonl
+cmp stdout names.yaml
+jq -f yaml -s '[.[].name]' documents.yaml
+cmp stdout names.json
+
+# The output and in-place flags cannot be combined.
+! jq -i -o output.json '.' input.json
+! yq -i -o output.yaml '.' input.yaml
+
+-- input.json --
+{
+  "name": "hive",
+  "enabled": false,
+  "items": [
+    {"name": "alpha"},
+    {"name": "beta"}
+  ]
+}
+-- name.json --
+"hive"
+-- name.raw --
+hive
+-- count.json.golden --
+2
+-- mutable.json --
+{"enabled": false}
+-- mutable.json.golden --
+{
+  "enabled": true
+}
+-- stream.jsonl --
+{"name":"alpha"}
+{"name":"beta"}
+-- names.json --
+[
+  "alpha",
+  "beta"
+]
+-- input.yaml --
+metadata:
+  name: hive
+  labels:
+    app: hive
+-- labels.yaml --
+app: hive
+-- labels.json --
+{
+  "app": "hive"
+}
+-- values.yaml --
+values:
+  - 443
+  - 1.25
+  - 9007199254740993
+  - "22"
+-- mutable.yaml --
+metadata:
+  labels:
+    app: old
+-- mutable.yaml.golden --
+metadata:
+  labels:
+    app: updated
+-- documents.yaml --
+name: alpha
+---
+name: beta
+-- document_names.raw --
+alpha
+beta
+-- document_status.yaml --
+true
+---
+false
+-- mixed.raw --
+hive
+---
+app: hive
+---
+hive
+-- names.yaml --
+- alpha
+- beta
