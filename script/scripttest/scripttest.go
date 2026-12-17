@@ -39,6 +39,8 @@ var (
 func DefaultCmds() map[string]script.Cmd {
 	cmds := script.DefaultCmds()
 	cmds["skip"] = Skip()
+	cmds["jq"] = jqCommand(false)
+	cmds["yq"] = jqCommand(true)
 	return cmds
 }
 
