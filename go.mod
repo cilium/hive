@@ -5,15 +5,15 @@ go 1.26.0
 require (
 	github.com/cilium/stream v0.0.1
 	github.com/davecgh/go-spew v1.1.2-0.20180830191138-d8f796af33cc
-	github.com/go-viper/mapstructure/v2 v2.5.0
-	github.com/spf13/cast v1.10.0
+	github.com/go-viper/mapstructure/v2 v2.6.0
+	github.com/spf13/cast v1.11.0
 	github.com/spf13/cobra v1.10.2
 	github.com/spf13/pflag v1.1.0
 	github.com/spf13/viper v1.21.0
 	github.com/stretchr/testify v1.12.1
 	go.uber.org/dig v1.19.0
 	go.uber.org/goleak v1.3.0
-	golang.org/x/exp v0.0.0-20261210151726-b1bff2ab1152
+	golang.org/x/exp v0.0.0-20261221221335-b60be12c2001
 	golang.org/x/sys v0.51.0
 	golang.org/x/term v0.49.0
 	golang.org/x/tools v0.54.0
